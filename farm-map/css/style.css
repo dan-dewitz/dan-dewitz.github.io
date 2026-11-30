@@ -101,6 +101,23 @@ body {
   line-height: 1.6;
 }
 
+.rotate-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 1.5rem;
+  padding: 12px 20px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  color: var(--ink);
+  font-family: "Public Sans", system-ui, sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.rotate-home:hover, .rotate-home:active { background: rgba(23, 38, 58, 0.08); }
+.rotate-home:focus-visible { outline: 3px solid #1f4e9c; outline-offset: 2px; }
+
 @media (orientation: portrait) {
   #map, .site-header, .map-legend { display: none !important; }
   #rotate-msg { display: flex; }
