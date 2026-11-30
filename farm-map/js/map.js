@@ -4,7 +4,8 @@
   const map = L.map('map', {
     center: [40.85, -73.85],
     zoom: 9,
-    zoomControl: true
+    zoomControl: true,
+    zoomSnap: 0.25
   });
 
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -60,6 +61,11 @@
     for (let i = 0; i < type.length; i++) h = (Math.imul(31, h) + type.charCodeAt(i)) | 0;
     return NY_FARM_PALETTE[Math.abs(h) % NY_FARM_PALETTE.length];
   }
+
+  // Other-state farms are treated as produce farms (sources only list produce sellers)
+  const PRODUCE_BADGE =
+    `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${NY_FARM_COLORS['Produce Farm']};margin-right:4px;vertical-align:middle"></span>` +
+    'Produce Farm <span style="color:#6b7280">(assumed from source)</span>';
 
   // ── Metro-North ──────────────────────────────────────────────────────────────
   fetch('data/metro-north.geojson')
@@ -239,7 +245,7 @@
         onEachFeature(feature, layer) {
           const p = feature.properties;
           layer.bindTooltip(
-            `<b>${p.name}</b><br>${p.address}, ${p.city} ${p.zip}<br>${p.county} County, NJ` +
+            `<b>${p.name}</b><br>${PRODUCE_BADGE}<br>${p.address}, ${p.city} ${p.zip}<br>${p.county} County, NJ` +
             (p.phone ? `<br>${p.phone}` : '') +
             (p.hours ? `<br><i>${p.hours}</i>` : ''),
             { sticky: true }
@@ -275,7 +281,7 @@
         onEachFeature(feature, layer) {
           const p = feature.properties;
           layer.bindTooltip(
-            `<b>${p.name}</b><br>${p.address}, ${p.city} ${p.zip}<br>CT` +
+            `<b>${p.name}</b><br>${PRODUCE_BADGE}<br>${p.address}, ${p.city} ${p.zip}<br>CT` +
             (p.crops ? `<br><i>${p.crops}</i>` : '') +
             (p.phone ? `<br>${p.phone}` : '') +
             (p.hours ? `<br>${p.hours}` : ''),
@@ -312,7 +318,7 @@
         onEachFeature(feature, layer) {
           const p = feature.properties;
           layer.bindTooltip(
-            `<b>${p.name}</b><br>${p.address}, ${p.city} ${p.zip}<br>PA` +
+            `<b>${p.name}</b><br>${PRODUCE_BADGE}<br>${p.address}, ${p.city} ${p.zip}<br>PA` +
             (p.crops ? `<br><i>${p.crops}</i>` : '') +
             (p.phone ? `<br>${p.phone}` : '') +
             (p.hours ? `<br>${p.hours}` : ''),
@@ -349,7 +355,7 @@
         onEachFeature(feature, layer) {
           const p = feature.properties;
           layer.bindTooltip(
-            `<b>${p.name}</b><br>${p.address}, ${p.city} ${p.zip}<br>MA` +
+            `<b>${p.name}</b><br>${PRODUCE_BADGE}<br>${p.address}, ${p.city} ${p.zip}<br>MA` +
             (p.crops ? `<br><i>${p.crops}</i>` : '') +
             (p.phone ? `<br>${p.phone}` : '') +
             (p.hours ? `<br>${p.hours}` : ''),
@@ -368,44 +374,102 @@
     })
     .catch(err => console.error('ma_farms load error:', err));
 
-  // ── Layer Control ─────────────────────────────────────────────────────────────
+  // ── Layer Control (filter) — collapsed into a pop-out icon ──────────────────
   L.control.layers(null, {
-    'Metro-North Routes': metroNorthLayer,
-    'LIRR Routes':        lirrLayer,
-    'Bodega:Grocery Ratio': foodDesertLayer,
-    'NY Farm Directory':  nyFarmLayer,
-    'NJ Farm Directory':  njFarmLayer,
-    'CT Farm Directory':  ctFarmLayer,
-    'PA Farm Directory':  paFarmLayer,
-    'MA Farm Directory':  maFarmLayer
-  }, { collapsed: false }).addTo(map);
+    'Metro-North Routes':     metroNorthLayer,
+    'LIRR Routes':            lirrLayer,
+    'Food insecure NYC areas': foodDesertLayer,
+    'NY Farm Directory':      nyFarmLayer,
+    'NJ Farm Bureau':         njFarmLayer,
+    'CT farms (PickYourOwn)': ctFarmLayer,
+    'PA farms (PickYourOwn)': paFarmLayer,
+    'MA farms (PickYourOwn)': maFarmLayer
+  }, { collapsed: true, position: 'topright' }).addTo(map);
 
-  // ── Legend ────────────────────────────────────────────────────────────────────
-  // NY farm types present in ny_farms.geojson, most common first
-  const NY_TYPES_IN_DATA = [
-    'Livestock Farm', 'Produce Farm', 'Dairy Farm', 'Orchard', 'Organic Farm',
+  // ── Legend — full-width bar along the bottom, two rows deep ─────────────────
+  // NY farm types present in ny_farms.geojson, most common first.
+  // Produce comes first because it also covers every NJ/CT/PA/MA farm.
+  const FARM_TYPES_IN_LEGEND = [
+    'Produce Farm', 'Livestock Farm', 'Dairy Farm', 'Orchard', 'Organic Farm',
     'Vineyard', 'Farm Beverage', 'Flower Farm', 'Poultry Farm', 'Apiary',
     'Urban Farm', 'Aquaculture'
   ];
-  const legend = L.control({ position: 'bottomleft' });
-  legend.onAdd = function () {
-    const div = L.DomUtil.create('div', 'map-legend');
+  const shortType = t => t.replace(/ Farm$/, '').replace(/^Farm /, '');
+
+  const OTHER_STATE_INFO =
+    '<b>Why are NJ, CT, PA &amp; MA farms all “produce”?</b>' +
+    'NY farms come from the state’s official <i>NY Agriculture Farm Directory</i>, ' +
+    'which records each farm’s type. The other states have no equivalent public ' +
+    'directory, so their farms come from sources that only list farms selling produce:' +
+    '<ul><li><b>NJ</b> — NJ Farm Bureau’s <i>produce</i> directory</li>' +
+    '<li><b>CT, PA, MA</b> — PickYourOwn.org, a directory of u-pick fruit &amp; vegetable farms</li></ul>' +
+    'Neither source records a farm type, but every listing sells produce, so they’re ' +
+    'shown as Produce Farms. A few are mainly pumpkin patches or Christmas tree farms. ' +
+    'These are a partial picture (members and u-pick farms only), not a full census.';
+
+  // Rendered into the page footer (outside the map) so it sits like a web footer
+  (function buildLegend() {
+    const div = document.getElementById('legend');
     const line = c => `<span class="lg-line" style="background:${c}"></span>`;
     const dot  = c => `<span class="lg-dot" style="background:${c}"></span>`;
+    const info =
+      '<span class="lg-info-wrap">' +
+        '<button type="button" class="lg-info" aria-label="Why NJ, CT, PA and MA farms count as produce">i</button>' +
+        `<div class="lg-pop" role="tooltip">${OTHER_STATE_INFO}</div>` +
+      '</span>';
+    const farmItem = t => t === 'Produce Farm'
+      ? `<div class="lg-row">${dot(nyFarmColor(t))}Produce <span class="lg-note">+ all NJ · CT · PA · MA</span>${info}</div>`
+      : `<div class="lg-row">${dot(nyFarmColor(t))}${shortType(t)}</div>`;
+
     div.innerHTML =
-      '<h4>Rail lines</h4>' +
-      `<div class="lg-row">${line(METRO_COLOR)}Metro-North</div>` +
-      `<div class="lg-row">${line(LIRR_COLOR)}LIRR</div>` +
-      '<h4>NYC neighborhoods</h4>' +
-      '<div class="lg-row"><span class="lg-outline"></span>Food insecure (high bodega:grocery ratio)</div>' +
-      '<h4>Farms</h4>' +
-      `<div class="lg-row">${dot('#16A34A')}NJ, CT, PA, MA farms</div>` +
-      '<div class="lg-sub">NY farms by type</div>' +
-      NY_TYPES_IN_DATA.map(t => `<div class="lg-row">${dot(nyFarmColor(t))}${t}</div>`).join('');
-    L.DomEvent.disableScrollPropagation(div);
-    L.DomEvent.disableClickPropagation(div);
-    return div;
-  };
-  legend.addTo(map);
+      '<div class="lg-panel-head">Legend' +
+        '<button type="button" class="lg-close" aria-label="Close legend">\u00d7</button>' +
+      '</div>' +
+      '<section class="lg-sec">' +
+        '<h4>Rail</h4>' +
+        '<div class="lg-items">' +
+          `<div class="lg-row">${line(METRO_COLOR)}Metro-North</div>` +
+          `<div class="lg-row">${line(LIRR_COLOR)}LIRR</div>` +
+        '</div>' +
+      '</section>' +
+      '<section class="lg-sec">' +
+        '<h4>NYC</h4>' +
+        '<div class="lg-items">' +
+          '<div class="lg-row"><span class="lg-outline"></span>Food insecure</div>' +
+          '<div class="lg-row lg-note">high bodega:grocery ratio</div>' +
+        '</div>' +
+      '</section>' +
+      '<section class="lg-sec lg-farms">' +
+        '<h4>Farms</h4>' +
+        '<div class="lg-items lg-grid">' + FARM_TYPES_IN_LEGEND.map(farmItem).join('') + '</div>' +
+      '</section>';
+
+    // Phones: the legend is a pop-out panel opened from the "Legend" button
+    const openBtn = document.querySelector('.legend-btn');
+    const setOpen = open => {
+      div.classList.toggle('is-open', open);
+      openBtn.setAttribute('aria-expanded', String(open));
+      if (!open) infoWrap.classList.remove('open');
+    };
+    openBtn.addEventListener('click', () => setOpen(true));
+    div.querySelector('.lg-close').addEventListener('click', () => { setOpen(false); openBtn.focus(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
+
+    const infoWrap = div.querySelector('.lg-info-wrap');
+    div.querySelector('.lg-info').addEventListener('click', e => {
+      e.stopPropagation();
+      infoWrap.classList.toggle('open');
+    });
+    document.addEventListener('click', e => {
+      if (!infoWrap.contains(e.target)) infoWrap.classList.remove('open');
+    });
+
+  })();
+
+  // ── Initial view: whole rail network, nudged in a quarter zoom level ─────────
+  const RAIL_BOUNDS = L.latLngBounds([40.55, -74.85], [41.75, -71.9]);
+  map.fitBounds(RAIL_BOUNDS, { padding: [10, 10], animate: false });
+  // Zoom around Midtown so NYC stays in view
+  map.setZoomAround(L.latLng(40.75, -73.98), map.getZoom() + 0.25, { animate: false });
 
 })();
