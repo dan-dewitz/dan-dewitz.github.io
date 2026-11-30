@@ -110,6 +110,7 @@ body {
 @media (max-height: 500px) {
   .site-header { padding: 5px 12px; }
   .site-header h1 { font-size: 15px; }
+  .site-header .tagline-more { display: none; }
 }
 
 /* Tooltip tweaks */
@@ -344,13 +345,14 @@ body {
     font-size: 12px;
   }
   .map-legend .lg-close {
-    width: 24px;
-    height: 24px;
+    width: 36px;
+    height: 36px;
+    margin: -4px -2px -4px 0;
     border: 0;
     border-radius: 50%;
     background: transparent;
-    color: var(--muted);
-    font-size: 18px;
+    color: var(--ink);
+    font-size: 26px;
     line-height: 1;
     cursor: pointer;
   }

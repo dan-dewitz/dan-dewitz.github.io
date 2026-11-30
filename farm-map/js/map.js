@@ -466,10 +466,32 @@
 
   })();
 
-  // ── Initial view: whole rail network, nudged in a quarter zoom level ─────────
+  // ── Initial view: whole rail network ─────────────────────────────────────────
+  // Phones often load in portrait, where the map is hidden behind the "rotate"
+  // message and has no size — so the view is (re)fitted whenever the map's size
+  // changes, until the person pans or zooms it themselves.
   const RAIL_BOUNDS = L.latLngBounds([40.55, -74.85], [41.75, -71.9]);
-  map.fitBounds(RAIL_BOUNDS, { padding: [10, 10], animate: false });
-  // Zoom around Midtown so NYC stays in view
-  map.setZoomAround(L.latLng(40.75, -73.98), map.getZoom() + 0.25, { animate: false });
+  const MIDTOWN = L.latLng(40.75, -73.98);
+  let userMovedMap = false;
+  let fitting = false;      // true while we set the view ourselves
+
+  function fitInitialView() {
+    const size = map.getSize();
+    if (size.x < 50 || size.y < 50) return;          // hidden: try again on resize
+    map.fitBounds(RAIL_BOUNDS, { padding: [10, 10], animate: false });
+    // On larger screens, nudge in a quarter zoom level (around Midtown so NYC stays in view)
+    if (size.y > 500) {
+      map.setZoomAround(MIDTOWN, map.getZoom() + 0.25, { animate: false });
+    }
+  }
+  fitInitialView();
+
+  map.on('dragstart zoomstart', () => { if (!fitting) userMovedMap = true; });
+  const refit = () => {
+    map.invalidateSize({ animate: false });
+    if (!userMovedMap) { fitting = true; fitInitialView(); fitting = false; }
+  };
+  window.addEventListener('resize', refit);
+  window.addEventListener('orientationchange', () => setTimeout(refit, 150));
 
 })();
